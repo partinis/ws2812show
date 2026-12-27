@@ -69,9 +69,7 @@ def set_pixel(strip, index, color):
         pass
     setter = getattr(strip, 'setPixelColor', None)
     if callable(setter):
-        packed = (color[0] << 16) | (color[1] << 8) | color[2]
-        setter(index, packed)
-
+        setter(index, (color[0] << 16) | (color[1] << 8) | color[2])
 
 def fill(strip, color):
     color = rgb(*color)
