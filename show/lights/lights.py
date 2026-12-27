@@ -56,7 +56,7 @@ patterns = [
     'patterns.ripple_interference',
     'patterns.neon_circuit',
     'patterns.pixel_sort',
-    'patterns.phase_shift'
+    'patterns.phase_shift',
     'patterns.aurora',
     'patterns.plasma',
     'patterns.matrix_rain',
@@ -86,7 +86,7 @@ patterns = [
     'patterns.nebula',
     'patterns.ember_glow',
     'patterns.prism_sweep',
-    'patterns.diamond_dust'
+    'patterns.diamond_dust',
     # 'patterns.solid',
     # 'patterns.blink',
     'patterns.scroll',
