@@ -118,12 +118,17 @@ if __name__ == '__main__':
         state = State()
         # state.pattern = sys.argv[1]
         # state.pattern = int(sys.argv[1])
+        pattern_index = 0
         try:
             while True:
                 if len(sys.argv) > 1:
                     state.pattern = int(sys.argv[1])
                 else:
-                    state.pattern = random.choice(list(pattern_handlers.keys()))
+                    state.pattern = pattern_ids[pattern_index]
+                    print(f"[{pattern_index + 1}/{len(pattern_ids)}] "
+                          f"Pattern id={state.pattern}")
+                    pattern_index = (pattern_index + 1) % len(pattern_ids)
+#                     state.pattern = random.choice(list(pattern_handlers.keys()))
                 print("Calling function " + str(state.pattern))
                 # update the state of the led strip
                 try:
