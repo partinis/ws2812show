@@ -130,6 +130,9 @@ if __name__ == '__main__':
                     update(strip, state, pattern_handlers)
                     # write the data to the led strip
                     strip.show()
+                except KeyboardInterrupt:
+                    print("Ctrl+C received.")
+                    break
                 except:
                     pass
         except Exception as e:
