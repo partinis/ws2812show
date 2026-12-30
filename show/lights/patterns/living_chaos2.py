@@ -42,7 +42,10 @@ def _new_beam(rng, n, force=False):
     speed = rng.uniform(0.35, 2.8)
     if rng.random() < 0.12:
         speed = rng.uniform(2.8, 4.8)
-    tail = rng.randint(max(3, min(8, n)), max(4, min(max(8, n // 2), 80))) if n > 4 else rng.randint(2, 5)
+    # Keep trails deliberately short enough that separate beams leave visible gaps.
+    tail_min = max(2, min(5, max(2, n // 20)))
+    tail_max = max(tail_min, min(34, max(3, n // 7)))
+    tail = rng.randint(tail_min, tail_max)
     return {
         'pos': rng.uniform(0, max(0, n - 1)),
         'direction': direction,
@@ -51,7 +54,7 @@ def _new_beam(rng, n, force=False):
         'hue_drift': rng.uniform(-0.0045, 0.0045),
         'tail': tail,
         'power': rng.uniform(0.62, 1.0),
-        'width': rng.choice((0, 0, 1, 1, 2, 3)),
+        'width': rng.choice((0, 0, 0, 1, 1, 1, 2)) if n >= 60 else rng.choice((0, 0, 1)),
         'curve': rng.uniform(0.75, 2.8),
         'style': rng.randrange(6),
         'phase': rng.uniform(0, math.tau),
@@ -71,8 +74,9 @@ def _mutate_beam(beam, rng, n):
     beam['hue'] = (beam['hue'] + rng.uniform(-0.22, 0.22)) % 1.0
     beam['hue_drift'] = max(-0.009, min(0.009,
                             beam['hue_drift'] + rng.uniform(-0.003, 0.003)))
-    beam['tail'] = max(3, min(max(4, n), int(beam['tail'] * rng.uniform(0.62, 1.48))))
-    beam['width'] = rng.choice((0, 0, 1, 1, 2, 3, 4))
+    max_tail = max(3, min(34, max(3, n // 7)))
+    beam['tail'] = max(2, min(max_tail, int(beam['tail'] * rng.uniform(0.62, 1.35))))
+    beam['width'] = (rng.choice((0, 0, 0, 1, 1, 2)) if n >= 60 else rng.choice((0, 0, 1)))
     beam['curve'] = rng.uniform(0.65, 3.2)
     beam['style'] = rng.randrange(6)
     beam['power'] = max(0.5, min(1.0, beam['power'] + rng.uniform(-0.2, 0.2)))
@@ -114,7 +118,10 @@ def _draw_beam(canvas, beam, tick, rng, global_hue):
         else:
             intensity = math.exp(-((ratio ** 1.6) * 2.5)) * (0.58 + 0.42 * math.sin(beam['phase'] * 0.7 + distance * 0.18) ** 2)
 
-        intensity = max(0.0, intensity * beam['power'] * pulse)
+        # Taper the very end of every tail to black. This prevents a hazy,
+        # continuously lit background and makes the spaces between beams clear.
+        edge_taper = (1.0 - ratio) ** 0.85
+        intensity = max(0.0, intensity * edge_taper * beam['power'] * pulse)
         pixel_pos = head - direction * distance
         # All beam types keep a bright leading core, like ColorBeams2.
         if distance == 0:
@@ -140,9 +147,10 @@ def _draw_beam(canvas, beam, tick, rng, global_hue):
         saturation = 0.92 if distance else 0.58
         color = _hsv(hue, saturation, 1.0)
 
-        # Small side-glow around the beam axis makes wide beams feel luminous.
+        # Keep the beam narrow: adjacent pixels receive only a little glow,
+        # leaving clear black space around each luminous streak.
         for side in range(-width, width + 1):
-            spread = math.exp(-(side * side) / max(1.0, (width + 0.65) ** 2))
+            spread = 1.0 if side == 0 else (0.17 ** abs(side))
             idx = int(center) + side
             if beam['bounce']:
                 if n == 1:
@@ -196,21 +204,29 @@ class LivingChaos(Pattern):
         delay = max(0.004, min(0.15, delay))
 
         # Several beams are visible immediately, with a changing target population.
-        beams = [_new_beam(rng, n) for _ in range(rng.randint(4, 9))]
-        target_count = rng.randint(5, 12)
+        if n >= 120:
+            initial_count = rng.randint(3, 6)
+            target_count = rng.randint(3, 7)
+        elif n >= 40:
+            initial_count = rng.randint(2, 4)
+            target_count = rng.randint(2, 5)
+        else:
+            initial_count = max(1, min(3, n))
+            target_count = max(1, min(3, n))
+        beams = [_new_beam(rng, n) for _ in range(initial_count)]
         canvas = [[0.0, 0.0, 0.0] for _ in range(n)]
         global_hue = rng.random()
         hue_drift = rng.uniform(-0.0015, 0.0015)
         frame_no = 0
-        population_timer = rng.randint(12, 45)
+        population_timer = rng.randint(18, 60)
         palette_timer = rng.randint(20, 85)
-        flash = 0.0
 
         while frames <= 0 or frame_no < frames:
             # Residual trails fade organically rather than being cleared each frame.
-            fade = rng.uniform(0.78, 0.91)
+            # Fast afterglow decay prevents old beams from filling the gaps.
+            fade = rng.uniform(0.52, 0.68)
             if rng.random() < 0.018:
-                fade = rng.uniform(0.58, 0.74)  # sudden ghost-trail wipe
+                fade = rng.uniform(0.34, 0.48)  # occasional crisp trail reset
             for pixel in canvas:
                 pixel[0] *= fade
                 pixel[1] *= fade
@@ -219,15 +235,18 @@ class LivingChaos(Pattern):
             global_hue = (global_hue + hue_drift + rng.uniform(-0.0012, 0.0012)) % 1.0
             if rng.random() < 0.018:
                 hue_drift = rng.uniform(-0.004, 0.004)
-            if rng.random() < 0.012:
-                flash = rng.uniform(0.35, 0.9)
-            else:
-                flash *= rng.uniform(0.48, 0.78)
 
             population_timer -= 1
             if population_timer <= 0:
-                target_count = max(2, min(18, target_count + rng.choice((-4, -3, -2, -1, 1, 2, 3, 4))))
-                population_timer = rng.randint(10, 55)
+                if n >= 120:
+                    low_count, high_count = 2, 8
+                elif n >= 40:
+                    low_count, high_count = 2, 5
+                else:
+                    low_count, high_count = 1, max(1, min(3, n))
+                target_count = max(low_count, min(high_count,
+                                    target_count + rng.choice((-2, -1, 1, 2))))
+                population_timer = rng.randint(18, 65)
 
             # Spawn beams continually; each receives new direction, speed, hue and tail.
             while len(beams) < target_count:
@@ -269,7 +288,7 @@ class LivingChaos(Pattern):
                 _draw_beam(canvas, beam, frame_no, rng, global_hue)
 
                 # A rare beam spawns a short-lived, differently colored companion.
-                if rng.random() < 0.0035 and len(beams) < 20:
+                if rng.random() < 0.0025 and len(beams) < (9 if n >= 120 else 6):
                     child = _new_beam(rng, n)
                     child['pos'] = beam['pos']
                     child['direction'] = -beam['direction'] if rng.random() < 0.5 else beam['direction']
@@ -294,17 +313,19 @@ class LivingChaos(Pattern):
                     survivors.append(beam)
             beams = survivors
 
-            # Render additive overlapping beams and their afterglow.
-            master_brightness = rng.uniform(0.84, 1.0)
+            # Render beams over a true black field. There is intentionally no
+            # global ambient flash or random background sparkle: empty areas stay dark.
+            master_brightness = rng.uniform(0.88, 1.0)
             for i, pixel in enumerate(canvas):
-                shimmer = 0.93 + 0.07 * math.sin(frame_no * 0.071 + i * 0.13)
-                r = min(1.0, pixel[0] * master_brightness * shimmer + flash * 0.05)
-                g = min(1.0, pixel[1] * master_brightness * shimmer + flash * 0.045)
-                b = min(1.0, pixel[2] * master_brightness * shimmer + flash * 0.055)
-                # Random micro-glints keep the beam field lively, not noisy everywhere.
-                if rng.random() < 0.0018:
-                    r, g, b = 1.0, 1.0, rng.uniform(0.72, 1.0)
-                color = _rgb(r * 255, g * 255, b * 255)
+                shimmer = 0.96 + 0.04 * math.sin(frame_no * 0.071 + i * 0.13)
+                peak = max(pixel)
+                if peak < 0.022:
+                    color = (0, 0, 0)
+                else:
+                    r = min(1.0, pixel[0] * master_brightness * shimmer)
+                    g = min(1.0, pixel[1] * master_brightness * shimmer)
+                    b = min(1.0, pixel[2] * master_brightness * shimmer)
+                    color = _rgb(r * 255, g * 255, b * 255)
                 try:
                     strip[i] = color
                 except Exception:
