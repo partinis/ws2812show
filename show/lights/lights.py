@@ -17,6 +17,7 @@ from state import State
 from util import get_random_color
 
 patterns = [
+    'patterns.living_chaos2',
     'patterns.living_chaos',
     'patterns.reaction_diffusion',
     'patterns.game_of_life',
